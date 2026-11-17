@@ -1,272 +1,334 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://img.shields.io/badge/Project_Xent-pure_C_desktop_UI-e2e8f0?style=for-the-badge&labelColor=0f172a">
-  <img alt="Project Xent" src="https://img.shields.io/badge/Project_Xent-pure_C_desktop_UI-334155?style=for-the-badge&labelColor=f8fafc">
-</picture>
+# Project Xent
 
 ![0BSD](https://img.shields.io/badge/license-0BSD-3b82f6?style=flat-square)
-![C23](https://img.shields.io/badge/C23-no_C++-475569?style=flat-square&logo=c&logoColor=white)
-![xmake](https://img.shields.io/badge/build-xmake-22c55e?style=flat-square)
-![MSVC · clang · MinGW](https://img.shields.io/badge/MSVC_%C2%B7_clang_%C2%B7_MinGW-passing-22c55e?style=flat-square)
+![Release](https://img.shields.io/badge/release-0.3.3-22c55e?style=flat-square)
 
-A desktop UI stack written entirely in C — layout engine, platform bindings,
-Fluent Design controls, and a declarative Elm-architecture view layer — with
-zero C++ and zero runtime dependencies beyond the OS.
+Native cross-platform UI. Your program keeps a model, handles messages, and
+returns a view tree; the platform host reconciles that tree against real
+controls, text shaping, scrolling, and accessibility on the target OS.
+
+## Hosts
+
+`xent-core` and `xent-kit` carry no platform headers. Application code is
+written against their control protocol; each OS provides a host underneath.
+
+| Host | Target | Status |
+|---|---|---|
+| Shared | [`xent-core`](https://github.com/Project-Xent/xent-core) layout, [`xent-kit`](https://github.com/Project-Xent/xent-kit) control protocol | 0.3.3 |
+| [`fluxent`](https://github.com/Project-Xent/fluxent) | Windows 10 1903+ (x64, arm64) — Direct2D, DirectWrite, DirectComposition | 0.3.3, ships with the language bindings |
+| NeXent | macOS — Metal, CoreAnimation, CoreText | Planned |
+| LuXent | OpenBSD, FreeBSD, and Linux — [Arcan](https://arcan-fe.com) (`SHMIF`) display, [9P](https://9p.cat-v.org) UI resources | Planned |
+
+## One program, five languages
+
+Every language entry point is generated from the same control catalog and runs
+the same model / update / view loop. The view never touches Win32 or AppKit;
+today it runs on the Fluxent host on Windows.
+
+<details open>
+<summary><b>C</b> — <code>fluxent</code> + <code>xent-kit</code></summary>
 
 ```c
+#include <fluxent/fluxent.h>
+#include <math.h>
+
+enum { MSG_INC = 1, MSG_DEC, MSG_RESET };
+
+typedef struct Counter { int n; } Counter;
+
+static void update(void *model, XtkMsg msg) {
+    Counter *m = model;
+    if (msg.tag == MSG_INC) m->n += 1;
+    else if (msg.tag == MSG_DEC) m->n -= 1;
+    else if (msg.tag == MSG_RESET) m->n = 0;
+}
+
+static XtkEl *view(XtkUi *ui, void *model) {
+    Counter *m = model;
+    XtkEl *buttons = xtk_row(ui, (XtkStackDesc){ .gap = 8, .align = XENT_FLEX_ALIGN_CENTER }, xtk_kids(
+        xtk_sized(xtk_button(ui, "−", (XtkButtonDesc){ .click = xtk_msg(MSG_DEC) }), 48, NAN),
+        xtk_sized(xtk_button(ui, "+", (XtkButtonDesc){ .style = XTK_BUTTON_ACCENT, .click = xtk_msg(MSG_INC) }), 48, NAN),
+        xtk_button(ui, "Reset", (XtkButtonDesc){ .style = XTK_BUTTON_SUBTLE, .click = xtk_msg(MSG_RESET) })
+    ));
+    return xtk_grow(
+        xtk_column(ui, (XtkStackDesc){ .gap = 16, .padding = { 32, 32, 32, 32 }, .align = XENT_FLEX_ALIGN_START }, xtk_kids(
+            xtk_text(ui, "Counter", (XtkTextDesc){ .size = 28, .weight = XTK_FONT_SEMI_BOLD }),
+            xtk_text(ui, xtk_fmt(ui, "Value: %d", m->n), (XtkTextDesc){ .size = 20 }),
+            buttons
+        )),
+        1.0f
+    );
+}
+
 int main(void) {
-    Model model = { .count = 0 };
-    return flux_run(
-        &(FluxAppConfig){ .title = L"Hello", .width = 640, .height = 480 },
-        &model, update, view);
+    flux_controls_all();
+    Counter model = { 0 };
+    FluxAppCfg cfg = { .title = L"Counter", .width = 960, .height = 640 };
+    return flux_run(&cfg, &model, update, view);
 }
 ```
 
----
-
-## Architecture
-
-```mermaid
-block-beta
-  columns 3
-
-  block:desc:3
-    columns 3
-    xentkit["xent-kit — Elm MVU declarative layer"]:3
-    fluxent["FluXent\n(Windows)"]  nexent["NeXent\n(macOS)"]  luxent["LuXent\n(BSD · Linux)"]
-    d2d["D2D / DComp\nDirectWrite\nWinRT"]  metal["Metal\nCoreText\nCoreAnimation"]  arcan["Arcan / 9P\nHarfBuzz + FreeType\nEGL"]
-    cwinrt["cwinrt\nWinRT C projection"]  objc["ObjC runtime\nbridge"]  shmif["SHMIF\n9P mount"]
-    xent["xent-core — layout · tree · text · semantics · SIMD"]:3
-  end
-
-  style xentkit fill:#3b82f6,color:#fff,stroke:none
-  style xent fill:#3b82f6,color:#fff,stroke:none
-  style fluxent fill:#22c55e,color:#fff,stroke:none
-  style nexent fill:#a1a1aa,color:#fff,stroke:none
-  style luxent fill:#a1a1aa,color:#fff,stroke:none
-  style d2d fill:#22c55e,color:#fff,stroke:none
-  style metal fill:#a1a1aa,color:#fff,stroke:none
-  style arcan fill:#a1a1aa,color:#fff,stroke:none
-  style cwinrt fill:#22c55e,color:#fff,stroke:none
-  style objc fill:#a1a1aa,color:#fff,stroke:none
-  style shmif fill:#a1a1aa,color:#fff,stroke:none
-```
-
-> [!NOTE]
-> <b>Green</b> = shipped &nbsp; <b>Grey</b> = planned
-
-`xent-core` and `xent-kit` are platform-agnostic and shared across every
-target. Each platform provides its own rendering backend and system bindings;
-xent-kit's reconciler diffs against whichever backend is underneath.
-
----
-
-## Repositories
-
-### [`xent-core`](https://github.com/Project-Xent/xent-core) &ensp; ![lines](https://img.shields.io/badge/23.5k_lines-C23-475569?style=flat-square) ![0BSD](https://img.shields.io/badge/0BSD-3b82f6?style=flat-square)
-
-Platform-agnostic layout engine and node tree.
-
-| | |
-|---|---|
-| **Layout protocols** | Flex (CSS Flexbox), Grid (WinUI Star/Auto/Pixel), SwiftStack (SwiftUI VStack/HStack semantics), Absolute |
-| **Data layout** | Structure-of-Arrays — one contiguous float array per property, SIMD-friendly |
-| **SIMD** | Optional ISPC backend (SSE4 + AVX2 multi-target dispatch) for hot layout paths |
-| **Text** | Pluggable backend with measurement cache; built-in monospace fallback for headless use |
-| **Correctness** | Yoga-ported conformance suite (13k lines), 19 unit-test targets, regression-gated benchmarks |
-| **Accessibility** | Semantic roles, labels, checked/enabled/expanded states, focus + tab-index in the core tree |
-
-<details>
-<summary>Public API surface</summary>
-
-```c
-XentContext *xent_create_context(XentConfig const *config);
-XentNodeId   xent_create_node(XentContext *ctx);
-bool         xent_set_protocol(XentContext *ctx, XentNodeId node, XentProtocol protocol);
-bool         xent_set_flex_direction(XentContext *ctx, XentNodeId node, XentFlexDirection dir);
-bool         xent_set_stack_axis(XentContext *ctx, XentNodeId node, XentAxis axis);
-bool         xent_layout(XentContext *ctx, XentNodeId root, float w, float h);
-// … size, margin, padding, gap, min/max, percent, aspect-ratio, grid tracks,
-//   direction (LTR/RTL), wrap-content, z-index, dirty flags, profiling …
-```
-
 </details>
 
----
+<details>
+<summary><b>Rust</b> — <code>oxent</code></summary>
 
-### [`xent-kit`](https://github.com/Project-Xent/xent-kit) &ensp; ![lines](https://img.shields.io/badge/1.6k_lines-C23-475569?style=flat-square) ![0BSD](https://img.shields.io/badge/0BSD-3b82f6?style=flat-square)
+```rust
+use oxent::{App, ButtonStyle, El, FlexAlign, FontWeight, StackDirection, Ui, Window};
 
-Platform-agnostic declarative UI toolkit — Elm Architecture in C.
+#[derive(Clone)]
+enum Msg {
+    Inc,
+    Dec,
+    Reset,
+}
 
-Each frame the app's `view` builds a throwaway element tree from arena memory;
-the reconciler diffs it against the previous frame and patches retained controls.
-Controls never call back directly — they post `XtkMsg` values consumed by `update`.
+struct Counter {
+    n: i32,
+}
 
-```c
-XtkEl *view(XtkUi *ui, void *model) {
-    Model *m = model;
-    return xtk_column(ui, (XtkStackDesc){.gap = 12, .padding = {32,32,32,32}}, (XtkEl*[]){
-        xtk_text(ui, "Counter", (XtkTextDesc){.size = 24}),
-        xtk_text(ui, xtk_fmt(ui, "Count: %d", m->count), (XtkTextDesc){0}),
-        xtk_button(ui, "Increment", (XtkButtonDesc){.on_click = xtk_msg(MSG_INC)}),
-        m->count > 0
-            ? xtk_button(ui, "Reset", (XtkButtonDesc){.on_click = xtk_msg(MSG_RESET)})
-            : NULL,
-    XTK_END});
+impl App for Counter {
+    type Msg = Msg;
+
+    fn update(&mut self, msg: Msg) {
+        match msg {
+            Msg::Inc => self.n += 1,
+            Msg::Dec => self.n -= 1,
+            Msg::Reset => self.n = 0,
+        }
+    }
+
+    fn view<'ui>(&'ui self, ui: &'ui Ui<'ui, Self>) -> El<'ui, Self> {
+        let buttons = ui
+            .container()
+            .dir(StackDirection::Row)
+            .gap(8.0)
+            .items(FlexAlign::Center)
+            .child(ui.button().text("−").w(48.0).on_invoke(Msg::Dec))
+            .child(ui.button().text("+").w(48.0).style(ButtonStyle::Accent).on_invoke(Msg::Inc))
+            .child(ui.button().text("Reset").style(ButtonStyle::Subtle).on_invoke(Msg::Reset));
+        ui.container()
+            .dir(StackDirection::Column)
+            .grow(1.0)
+            .gap(16.0)
+            .pl(32.0)
+            .pt(32.0)
+            .pr(32.0)
+            .pb(32.0)
+            .items(FlexAlign::Start)
+            .child(ui.text().text("Counter").fontsize(28.0).fontweight(FontWeight::SemiBold))
+            .child(ui.text().text(&format!("Value: {}", self.n)).fontsize(20.0))
+            .child(buttons)
+            .into()
+    }
+}
+
+fn main() {
+    std::process::exit(oxent::run(Window { title: "oxent counter", ..Default::default() }, Counter { n: 0 }));
 }
 ```
 
-> Compound literals + designated initializers make every property optional with
-> a zero default. `NULL` entries are conditional rendering. The gallery demo —
-> NavigationView, 21 control pages — is ≈ 1200 lines of view code.
-
-| | |
-|---|---|
-| **Architecture** | Elm MVU — `Model` struct + pure `update(model, msg)` + pure `view(ui, model)` |
-| **Element tree** | Double-buffered arena allocation; previous frame's tree stays alive for diffing, then the old arena resets |
-| **Reconciler** | Keyed + positional child matching with reorder detection; `NULL` = conditional skip |
-| **Backend** | 9-function `XtkBackend` vtable — `create`, `update`, `destroy`, `reorder`, `set_root`, `request_frame`, `show_popup`, `close_popup`, `set_cursor` |
-| **Messages** | Tagged-union `XtkMsg` with `tag` + `value` (int or float); ring-buffer queue (256 entries) |
-| **Controls** | Button · Checkbox · RadioButton · ToggleSwitch · Slider · ComboBox · DropDownButton · SplitButton · TextBox · PasswordBox · NumberBox · ProgressBar · ProgressRing · ScrollViewer · Card · InfoBadge · InfoBar · Divider · Expander · Hyperlink · RepeatButton · Image · NavigationView · TabView · ContentDialog · MenuFlyout · MenuBar · Tooltip |
+</details>
 
 <details>
-<summary>Public API surface</summary>
+<summary><b>Zig</b> — <code>zxent</code></summary>
 
-```c
-/* elements — each returns an arena-allocated XtkEl* */
-XtkEl *xtk_button(XtkUi *ui, char const *label, XtkButtonDesc desc);
-XtkEl *xtk_text(XtkUi *ui, char const *content, XtkTextDesc desc);
-XtkEl *xtk_column(XtkUi *ui, XtkStackDesc desc, XtkEl *children[]);
-XtkEl *xtk_row(XtkUi *ui, XtkStackDesc desc, XtkEl *children[]);
-XtkEl *xtk_slider(XtkUi *ui, XtkSliderDesc desc);
-XtkEl *xtk_nav_view(XtkUi *ui, XtkNavViewDesc desc, XtkEl *children[]);
-XtkEl *xtk_tab_view(XtkUi *ui, XtkTabViewDesc desc, XtkEl *children[]);
-XtkEl *xtk_content_dialog(XtkUi *ui, XtkContentDialogDesc desc, XtkEl *children[]);
-// … checkbox, radio, toggle_switch, combo_box, card, expander, info_bar,
-//   menu_bar, dropdown_button, split_button, image, hyperlink, tooltip …
+```zig
+const zx = @import("zxent");
 
-/* modifiers — return the same element pointer for chaining */
-XtkEl *xtk_keyed(XtkUi *ui, char const *key, XtkEl *el);
-XtkEl *xtk_sized(XtkEl *el, float w, float h);
-XtkEl *xtk_grow(XtkEl *el, float grow);
+const Counter = struct {
+    n: i32 = 0,
 
-/* messages */
-XtkMsg xtk_msg(int tag);
-XtkMsg xtk_msg_i(int tag, int value);
-XtkMsg xtk_msg_f(int tag, float value);
+    pub const Msg = union(enum) { inc, dec, reset };
 
-/* utilities */
-char const  *xtk_fmt(XtkUi *ui, char const *fmt, ...);
-XtkEl      **xtk_children_alloc(XtkUi *ui, int capacity);
+    pub fn update(self: *Counter, msg: Msg) void {
+        switch (msg) {
+            .inc => self.n += 1,
+            .dec => self.n -= 1,
+            .reset => self.n = 0,
+        }
+    }
+
+    pub fn view(self: *const Counter, ui: *zx.Ui(Counter)) zx.El(Counter) {
+        const buttons = zx.container(ui).dir(.row).gap(8).items(.center)
+            .child(zx.button(ui).text("−").w(48).onInvoke(.dec))
+            .child(zx.button(ui).text("+").w(48).style(.accent).onInvoke(.inc))
+            .child(zx.button(ui).text("Reset").style(.subtle).onInvoke(.reset));
+        return zx.container(ui).dir(.column).grow(1).gap(16).pl(32).pt(32).pr(32).pb(32).items(.start)
+            .child(zx.text(ui).text("Counter").fontsize(28).fontweight(.semi_bold))
+            .child(zx.text(ui).text(ui.fmt("Value: {d}", .{self.n})).fontsize(20))
+            .child(buttons).el;
+    }
+};
+
+pub fn main() u8 {
+    return zx.run(Counter, .{ .title = "zxent counter" }, .{});
+}
 ```
 
 </details>
 
----
-
-### [`cwinrt`](https://github.com/Project-Xent/cwinrt) &ensp; ![lines](https://img.shields.io/badge/12k_written_%C2%B7_786k_generated-C-475569?style=flat-square) ![0BSD](https://img.shields.io/badge/0BSD-3b82f6?style=flat-square) ![CI](https://img.shields.io/github/actions/workflow/status/Project-Xent/cwinrt/ci.yml?style=flat-square&label=CI)
-
-Pure C projection for the entire Windows Runtime.
-
-| | |
-|---|---|
-| **Generator** | Reads `.winmd` as PE + ECMA-335 `#~` metadata — no `cor.h`, no COM SDK headers |
-| **Coverage** | 342 `Windows.*` namespaces; one header + one impl per namespace |
-| **Runtime** | `init` · `hstring` (UTF-8/16) · `factory` (cached) · `async` (event + poll) · `delegate` · `event` — 951 lines total |
-| **Naming** | [Frozen mangling spec](https://github.com/Project-Xent/cwinrt/blob/main/docs/MANGLING.md); overloads keyed by type signature, not ordinal — SDK additions never rename existing symbols |
-| **CI gates** | Determinism (byte-stable) · Golden (ABI SHA-256) · PIID vs cppwinrt · Slot vs ABI · All-header compile · All-impl link · clang `-Werror` · MinGW full link × 4 arch · E2E on hardware |
-| **Toolchains** | MSVC · clang-cl · clang · llvm-mingw |
-
 <details>
-<summary>C++/WinRT migration cheat sheet</summary>
+<summary><b>Python</b> — <code>xenthon</code></summary>
 
-| C++/WinRT | cwinrt |
-|---|---|
-| `winrt::init_apartment()` | `cwinrt_init(RO_INIT_MULTITHREADED)` |
-| `Calendar c;` | `WGL_Calendar *c; wgl_calendar_new(&c);` |
-| `c.Year()` | `int32_t y; wgl_calendar_get__year(c, &y);` |
-| `obj.as<T>()` | `cwinrt_query(obj, &CWINRT_IID_T, &out)` |
-| `co_await op;` | `cwinrt_async_wait((IUnknown *)op, INFINITE);` |
-| `event += h;` | `on_event(self, fn, ctx)` → `cwinrt_token` |
-| RAII release | `((IUnknown *)p)->lpVtbl->Release((IUnknown *)p)` |
+```python
+from dataclasses import dataclass, replace
+from enum import Enum, auto
 
-</details>
+import xenthon as xtk
 
----
 
-### [`fluxent`](https://github.com/Project-Xent/fluxent) &ensp; ![lines](https://img.shields.io/badge/45k_lines-C23-475569?style=flat-square) ![0BSD](https://img.shields.io/badge/0BSD-3b82f6?style=flat-square)
+class Msg(Enum):
+    INC = auto()
+    DEC = auto()
+    RESET = auto()
 
-WinUI 3-class Fluent Design backend for xent-kit, driven by xent-core layout
-and cwinrt platform integration.
 
-| | |
-|---|---|
-| **Render** | Direct2D / DirectWrite with snapshot diff + per-node cache; or Windows.UI.Composition retained tree with identity-stable visual reconciler, compositor-thread animations, and InteractionTracker scrolling |
-| **Theming** | Live system accent + light/dark palettes using WinUI 3 design tokens; pixel-matched color values |
-| **Input** | Hit testing · keyboard focus · DirectManipulation inertial scroll · InteractionTracker |
-| **Accessibility** | Win32 UI Automation provider — control types, patterns, focus/invoke events |
-| **Bridge** | Implements xent-kit's 9-function `XtkBackend` vtable; maps declarative element diffs to retained Fluent controls |
-| **Dual API** | Declarative Elm path via xent-kit (`flux_run`), or imperative retained-mode path via `flux_create_*` for full node-level control |
-| **Gallery** | Bundled WinUI Gallery-class demo app — NavigationView shell, 21 control pages, ≈ 1200 lines of pure view code |
-| **Tests** | Headless reconciler lifecycle, keyed add/remove sequences, cross-axis geometry, CSS §9.4 grow+wrap regression, subtree destruction + leak detection — all GPU-free |
+@dataclass(frozen=True)
+class Model:
+    n: int = 0
 
-<details>
-<summary>Gallery pages</summary>
 
-Home · Button · Checkbox · RadioButton · ToggleSwitch · Slider · ComboBox ·
-DropDownButton · SplitButton · RepeatButton · Hyperlink · TextBox ·
-PasswordBox · NumberBox · Typography · ProgressBar · ProgressRing · InfoBadge ·
-InfoBar · Image · Expander · Divider · Card · ScrollViewer · MenuBar ·
-TabView · NavigationView · ContentDialog · Tooltip · Settings
+def update(model: Model, msg: Msg) -> Model:
+    match msg:
+        case Msg.INC:
+            return replace(model, n=model.n + 1)
+        case Msg.DEC:
+            return replace(model, n=model.n - 1)
+        case Msg.RESET:
+            return replace(model, n=0)
 
-</details>
 
----
+def view(model: Model) -> xtk.El:
+    return xtk.container(
+        xtk.text(text="Counter", fontsize=28, fontweight=xtk.FontWeight.SEMI_BOLD),
+        xtk.text(text=f"Value: {model.n}", fontsize=20),
+        xtk.container(
+            xtk.button(text="−", w=48, on_invoke=Msg.DEC),
+            xtk.button(text="+", w=48, style=xtk.ButtonStyle.ACCENT, on_invoke=Msg.INC),
+            xtk.button(text="Reset", style=xtk.ButtonStyle.SUBTLE, on_invoke=Msg.RESET),
+            dir=xtk.StackDirection.ROW, gap=8, items=xtk.FlexAlign.CENTER,
+        ),
+        dir=xtk.StackDirection.COLUMN, grow=1, gap=16, pl=32, pt=32, pr=32, pb=32, items=xtk.FlexAlign.START,
+    )
 
-## Platform roadmap
 
-| Target | Backend | Binding layer | Status |
-|:---|:---|:---|:---:|
-| Windows 10+ | D2D · DirectWrite · DComp | cwinrt (WinRT C projection) | ✅ |
-| macOS | Metal · CoreAnimation · CoreText | ObjC runtime bridge | 🔲 |
-| OpenBSD | Arcan | SHMIF · 9P | 🔲 |
-| FreeBSD | Arcan | SHMIF · 9P | 🔲 |
-| musl Linux | Arcan | SHMIF · 9P | 🔲 |
-
-The BSD and Linux stack targets [Arcan](https://arcan-fe.com) — a
-single-protocol (`SHMIF`) display server with security-oriented composition —
-and exposes UI resources over [9P](https://9p.cat-v.org) for Plan 9-style
-composability and network transparency.
-
-OpenBSD is the primary development platform for LuXent; its `pledge`/`unveil`
-model and strict libc complement Arcan's design. Downstream porting follows
-least-friction order: FreeBSD first, then musl-based Linux
-([Chimera Linux](https://chimera-linux.org),
-[Void Linux](https://voidlinux.org)).
-
----
-
-## Build
-
-All repositories use [xmake](https://xmake.io).
-
-```bash
-# xent-core
-xmake && xmake test
-
-# xent-kit
-xmake && xmake test
-
-# cwinrt (Windows, requires Windows SDK)
-xmake build cwinrt-gen cwinrt-rt test_smoke
-xmake run test_smoke
-
-# fluxent gallery (Windows 10 1903+)
-xmake run gallery
-
-# fluxent hello demo (Windows 10 1903+)
-xmake run hello_fluxent
+if __name__ == "__main__":
+    raise SystemExit(xtk.run(Model(), update, view, title="xenthon counter"))
 ```
 
----
+</details>
 
-<sub>Every repository under Project Xent is released under the [0BSD](https://opensource.org/license/0bsd) license.</sub>
+<details>
+<summary><b>Haskell</b> — <code>hsxent</code></summary>
+
+```haskell
+import qualified Data.Text as T
+import qualified Xent as X
+import qualified Xent.Attr as A
+
+data Msg = Inc | Dec | Reset
+
+newtype Model = Model {count :: Int}
+
+update :: Msg -> Model -> Model
+update Inc m = m {count = count m + 1}
+update Dec m = m {count = count m - 1}
+update Reset _ = Model 0
+
+view :: Model -> X.El Msg
+view m =
+  X.container
+    [A.dir X.StackDirectionColumn, A.grow 1, A.gap 16, A.pl 32, A.pt 32, A.pr 32, A.pb 32, A.items X.FlexAlignStart]
+    [ X.text [A.text (T.pack "Counter"), A.fontsize 28, A.fontweight X.FontWeightSemiBold] []
+    , X.text [A.text (T.pack ("Value: " ++ show (count m))), A.fontsize 20] []
+    , X.container
+        [A.dir X.StackDirectionRow, A.gap 8, A.items X.FlexAlignCenter]
+        [ X.button [A.text (T.pack "−"), A.w 48, A.onInvoke Dec] []
+        , X.button [A.text (T.pack "+"), A.w 48, A.style X.ButtonStyleAccent, A.onInvoke Inc] []
+        , X.button [A.text (T.pack "Reset"), A.style X.ButtonStyleSubtle, A.onInvoke Reset] []
+        ]
+    ]
+
+main :: IO ()
+main = X.run X.defaultWindow {X.title = "hsxent counter"} (Model 0) update view
+```
+
+</details>
+
+## Pick a language
+
+All five entry points are at **0.3.3** and run on the Windows host today.
+Each binding repository includes `counter` and a 100,000-row `virtual_list`
+example (`virtual-list` in Haskell).
+
+| Language | Repository | Setup |
+|---|---|---|
+| C | [`fluxent`](https://github.com/Project-Xent/fluxent) | C23 with [xmake](https://xmake.io). Pull `fluxent 0.3.3` from [`xent-repo`](https://github.com/Project-Xent/xent-repo) and enter via `flux_run`. |
+| Rust | [`oxent`](https://github.com/Project-Xent/oxent) | Rust 1.92, edition 2024, `*-pc-windows-gnullvm`. `oxent-sys` bundles `libxent.a`. |
+| Zig | [`zxent`](https://github.com/Project-Xent/zxent) | Zig 0.17.1. Pass `-Dxent-bundle=<path>` for a release bundle, or point `-Dxent=` at a source checkout. |
+| Python | [`xenthon`](https://github.com/Project-Xent/xenthon) | Python 3.12+. Prebuilt `cp312-abi3` wheels for `win_amd64` and `win_arm64` include the native runtime. |
+| Haskell | [`hsxent`](https://github.com/Project-Xent/hsxent) | GHC 9.10.3, Cabal. Point `extra-lib-dirs` at the `lib` directory of a Xent release bundle. |
+
+For C applications using xmake:
+
+```lua
+add_repositories("xent-repo https://github.com/Project-Xent/xent-repo.git")
+add_requires("fluxent 0.3.3")
+
+target("app")
+    set_kind("binary")
+    add_files("src/*.c")
+    add_packages("fluxent")
+```
+
+To browse every control live on Windows, run `xmake run fluxent_gallery_decl`
+(or `fluxent_gallery_imp` for the imperative scene API) in `fluxent`.
+`xmake dist` builds the standalone `xent-0.3.3-<arch>-windows-gnu.zip` bundle
+used by language toolchains.
+
+## What ships in the toolkit
+
+- **Text and media** — inherited font size and weight, style runs, wrapping,
+  line limits, path and word ellipsis, selectable labels, and async image
+  decoding with animated GIF, APNG, SVG, and nine-grid insets.
+- **Inputs** — Button, SplitButton, DropDownButton, ToggleSplitButton,
+  RepeatButton, Hyperlink, CheckBox, RadioButton, RadioButtons, ToggleSwitch,
+  Slider, Rating, ComboBox, AutoSuggestBox, TextBox (single-line, multiline,
+  read-only, IME, undo), PasswordBox, and localized NumberBox.
+- **Collections** — virtualized ListView, ListBox, GridView, ItemsRepeater,
+  ItemsView, and TreeView. Pass an item count and an `item(i)` builder; the host
+  realizes only the visible window, supports variable-height rows, sticky group
+  headers, and rubber-band selection.
+- **Navigation and shell** — NavigationView, TabView, SplitView, CommandBar
+  with dynamic overflow, MenuBar, BreadcrumbBar, SelectorBar, FlipView,
+  PipsPager, Pager, ScrollViewer, ScrollBar, PullToRefresh, and custom window
+  TitleBar integration with Mica and Acrylic backdrops.
+- **Overlays and pickers** — ContentDialog, Flyout, MenuFlyout, TeachingTip,
+  Tooltip, InfoBar, InfoBadge, ProgressBar, ProgressRing, PersonPicture,
+  Expander, LoopingSelector, DatePicker, TimePicker, CalendarView, and
+  ColorPicker.
+- **Host integration** — light/dark/system theme tracking, system accent
+  colors, drag and drop for files and text, keyboard navigation, and screen
+  reader support through UI Automation.
+
+## Lower-level repositories
+
+You do not need to clone these directly to build an application:
+
+- [`xent-kit`](https://github.com/Project-Xent/xent-kit) — the C23 control
+  catalog, atomic batch protocol, imperative `XtkScene` API, C reconciler, and
+  binding code generator.
+- [`xent-core`](https://github.com/Project-Xent/xent-core) — standalone
+  Flex, Grid, SwiftStack, and Absolute layout engine, text measurement cache,
+  semantics tree, and display lists. Usable on its own for headless layout.
+- [`xent-repo`](https://github.com/Project-Xent/xent-repo) — xmake package
+  recipes for `xent-core`, `xent-kit`, `cwinrt`, and `fluxent`.
+- [`cwinrt`](https://github.com/Project-Xent/cwinrt) (`0.3.1`) — pure-C
+  projection of the Windows Runtime used inside `fluxent`, versioned
+  independently so non-Xent C projects on Windows can use it directly.
+
+## License
+
+Every repository in Project Xent is released under the
+[Zero-Clause BSD (0BSD)](https://opensource.org/license/0bsd) license.
