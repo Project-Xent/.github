@@ -1,7 +1,7 @@
 # Project Xent
 
 ![0BSD](https://img.shields.io/badge/license-0BSD-3b82f6?style=flat-square)
-![Release](https://img.shields.io/badge/release-0.3.3-22c55e?style=flat-square)
+![Release](https://img.shields.io/badge/release-0.4.0-22c55e?style=flat-square)
 
 Native cross-platform UI. Your program keeps a model, handles messages, and
 returns a view tree; the platform host reconciles that tree against real
@@ -14,8 +14,8 @@ written against their control protocol; each OS provides a host underneath.
 
 | Host | Target | Status |
 |---|---|---|
-| Shared | [`xent-core`](https://github.com/Project-Xent/xent-core) layout, [`xent-kit`](https://github.com/Project-Xent/xent-kit) control protocol | 0.3.3 |
-| [`fluxent`](https://github.com/Project-Xent/fluxent) | Windows 10 1903+ (x64, arm64) — Direct2D, DirectWrite, DirectComposition | 0.3.3, ships with the language bindings |
+| Shared | [`xent-core`](https://github.com/Project-Xent/xent-core) layout, [`xent-kit`](https://github.com/Project-Xent/xent-kit) control protocol | 0.4.0 |
+| [`fluxent`](https://github.com/Project-Xent/fluxent) | Windows 10 1903+ (x64, arm64) — Direct2D, DirectWrite, DirectComposition | 0.4.0, ships with the language bindings |
 | NeXent | macOS — Metal, CoreAnimation, CoreText | Planned |
 | LuXent | OpenBSD, FreeBSD, and Linux — [Arcan](https://arcan-fe.com) (`SHMIF`) display, [9P](https://9p.cat-v.org) UI resources | Planned |
 
@@ -258,13 +258,13 @@ main = X.run X.defaultWindow {X.title = "hsxent counter"} (Model 0) update view
 
 ## Pick a language
 
-All five entry points are at **0.3.3** and run on the Windows host today.
+All five entry points are at **0.4.0** and run on the Windows host today.
 Each binding repository includes `counter` and a 100,000-row `virtual_list`
 example (`virtual-list` in Haskell).
 
 | Language | Repository | Setup |
 |---|---|---|
-| C | [`fluxent`](https://github.com/Project-Xent/fluxent) | C23 with [xmake](https://xmake.io). Pull `fluxent 0.3.3` from [`xent-repo`](https://github.com/Project-Xent/xent-repo) and enter via `flux_run`. |
+| C | [`fluxent`](https://github.com/Project-Xent/fluxent) | C23 with [xmake](https://xmake.io). Pull `fluxent 0.4.0` from [`xent-repo`](https://github.com/Project-Xent/xent-repo) and enter via `flux_run`. |
 | Rust | [`oxent`](https://github.com/Project-Xent/oxent) | Rust 1.92, edition 2024, `*-pc-windows-gnullvm`. `oxent-sys` bundles `libxent.a`. |
 | Zig | [`zxent`](https://github.com/Project-Xent/zxent) | Zig 0.17.1. Pass `-Dxent-bundle=<path>` for a release bundle, or point `-Dxent=` at a source checkout. |
 | Python | [`xenthon`](https://github.com/Project-Xent/xenthon) | Python 3.12+. Prebuilt `cp312-abi3` wheels for `win_amd64` and `win_arm64` include the native runtime. |
@@ -274,7 +274,7 @@ For C applications using xmake:
 
 ```lua
 add_repositories("xent-repo https://github.com/Project-Xent/xent-repo.git")
-add_requires("fluxent 0.3.3")
+add_requires("fluxent 0.4.0")
 
 target("app")
     set_kind("binary")
@@ -284,7 +284,7 @@ target("app")
 
 To browse every control live on Windows, run `xmake run fluxent_gallery_decl`
 (or `fluxent_gallery_imp` for the imperative scene API) in `fluxent`.
-`xmake dist` builds the standalone `xent-0.3.3-<arch>-windows-gnu.zip` bundle
+`xmake dist` builds the standalone `xent-0.4.0-<arch>-windows-gnu.zip` bundle
 used by language toolchains.
 
 ## What ships in the toolkit
@@ -300,17 +300,22 @@ used by language toolchains.
   ItemsView, and TreeView. Pass an item count and an `item(i)` builder; the host
   realizes only the visible window, supports variable-height rows, sticky group
   headers, and rubber-band selection.
-- **Navigation and shell** — NavigationView, TabView, SplitView, CommandBar
-  with dynamic overflow, MenuBar, BreadcrumbBar, SelectorBar, FlipView,
-  PipsPager, Pager, ScrollViewer, ScrollBar, PullToRefresh, and custom window
-  TitleBar integration with Mica and Acrylic backdrops.
+- **Navigation and shell** — NavigationView (left, compact, minimal, and top
+  pane modes, hierarchical flyouts, and built-in Settings item), TabView,
+  SplitView, CommandBar with dynamic overflow, MenuBar, BreadcrumbBar,
+  SelectorBar, FlipView, PipsPager, Pager, ScrollViewer, ScrollBar,
+  PullToRefresh, and custom window TitleBar integration (custom slots, Snap
+  Layouts, system menu) with Mica and Acrylic backdrops.
 - **Overlays and pickers** — ContentDialog, Flyout, MenuFlyout, TeachingTip,
   Tooltip, InfoBar, InfoBadge, ProgressBar, ProgressRing, PersonPicture,
   Expander, LoopingSelector, DatePicker, TimePicker, CalendarView, and
   ColorPicker.
-- **Host integration** — light/dark/system theme tracking, system accent
-  colors, drag and drop for files and text, keyboard navigation, and screen
-  reader support through UI Automation.
+- **Host integration** — light, dark, system, and Windows contrast themes,
+  system accent colors, right-to-left (RTL) layout and rendering, drag and drop
+  for files and text, keyboard navigation, window accelerators and Alt access
+  keys (KeyTips), UI Automation with custom automation properties and events,
+  and Windows shell integration (taskbar progress and thumbnail buttons, system
+  tray icons, and Toast notifications).
 
 ## Lower-level repositories
 
@@ -320,13 +325,16 @@ You do not need to clone these directly to build an application:
   catalog, atomic batch protocol, imperative `XtkScene` API, C reconciler, and
   binding code generator.
 - [`xent-core`](https://github.com/Project-Xent/xent-core) — standalone
-  Flex, Grid, SwiftStack, and Absolute layout engine, text measurement cache,
-  semantics tree, and display lists. Usable on its own for headless layout.
+  Flex, Grid, SwiftStack, and Absolute layout engine, RTL mirroring, text
+  measurement cache, semantics tree, and display lists. Usable on its own for
+  headless layout.
 - [`xent-repo`](https://github.com/Project-Xent/xent-repo) — xmake package
   recipes for `xent-core`, `xent-kit`, `cwinrt`, and `fluxent`.
-- [`cwinrt`](https://github.com/Project-Xent/cwinrt) (`0.3.1`) — pure-C
+- [`cwinrt`](https://github.com/Project-Xent/cwinrt) (`0.4.0`) — pure-C
   projection of the Windows Runtime used inside `fluxent`, versioned
   independently so non-Xent C projects on Windows can use it directly.
+- [`xent-docs`](https://github.com/Project-Xent/xent-docs) — Sphinx manual and
+  C API reference (English and Simplified Chinese).
 
 ## License
 
